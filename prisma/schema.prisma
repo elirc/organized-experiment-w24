@@ -1,0 +1,95 @@
+/// What this file does:
+/// Describes the production-oriented relational model this mock-backed project would use once a real PostgreSQL database is attached.
+/// What calls it:
+/// Prisma generate and migration workflows would consume this schema; the current runtime intentionally uses mock repositories instead.
+/// What it calls:
+/// Prisma tooling would read the datasource, generator, and models below.
+/// One thing a junior engineer would likely get wrong when writing something similar:
+/// Store version documents and audit metadata as unvalidated text blobs without keeping clear relations back to the owning config.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlatformRole {
+  PLATFORM_ADMIN
+  RELEASE_MANAGER
+  ANALYST
+  SUPPORT_VIEWER
+}
+
+enum FeatureConfigStatus {
+  DRAFT
+  ACTIVE
+  ROLLED_BACK
+  ARCHIVED
+}
+
+enum AuditAction {
+  CONFIG_CREATED
+  VERSION_CREATED
+  VERSION_PUBLISHED
+  VERSION_ROLLED_BACK
+  EVALUATION_DEBUGGED
+}
+
+model Actor {
+  id              String                 @id
+  name            String
+  email           String                 @unique
+  role            PlatformRole
+  createdVersions FeatureConfigVersion[] @relation("VersionCreator")
+  published       FeatureConfigVersion[] @relation("VersionPublisher")
+  auditEntries    AuditEntry[]
+}
+
+model FeatureConfig {
+  id               String                 @id
+  key              String                 @unique
+  name             String
+  description      String
+  ownerTeam        String
+  activeVersionId  String?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  versions         FeatureConfigVersion[]
+  auditEntries     AuditEntry[]
+}
+
+model FeatureConfigVersion {
+  id                    String              @id
+  featureConfigId       String
+  versionNumber         Int
+  status                FeatureConfigStatus
+  changeSummary         String
+  document              Json
+  createdById           String
+  publishedById         String?
+  rollbackFromVersionId String?
+  createdAt             DateTime            @default(now())
+  publishedAt           DateTime?
+  featureConfig         FeatureConfig       @relation(fields: [featureConfigId], references: [id])
+  createdBy            Actor               @relation("VersionCreator", fields: [createdById], references: [id])
+  publishedBy          Actor?              @relation("VersionPublisher", fields: [publishedById], references: [id])
+
+  @@unique([featureConfigId, versionNumber])
+  /// ⚠️ SENIOR NOTE: The unique constraint protects against race conditions that would otherwise create duplicate version numbers for one config.
+}
+
+model AuditEntry {
+  id              String        @id
+  action          AuditAction
+  actorId         String
+  featureConfigId String
+  versionId       String?
+  summary         String
+  metadata        Json
+  createdAt       DateTime      @default(now())
+  actor           Actor         @relation(fields: [actorId], references: [id])
+  featureConfig   FeatureConfig @relation(fields: [featureConfigId], references: [id])
+}
