@@ -21,3 +21,18 @@ Test: `repository scopes version lists to the requested config`
 File: `tests/feature-platform.test.ts`
 Why this matters: Data scoping bugs are easy to miss in CRUD systems because the UI still “looks” fine until someone notices mixed records. This test keeps the repository filter explicit.
 What a more thorough production suite would add: End-to-end detail-page tests, database-level query assertions once Prisma is wired, and tenant-scoping tests if multi-tenancy is added later.
+
+## Can these tests run as committed?
+
+Not without extra setup. That should be known before you rely on them:
+- The file uses `node:test` and `node:assert` (`tests/feature-platform.test.ts:1-2`), but `package.json` has no `test` script. The installed `vitest` dev dependency is not wired up either.
+- The imported modules use the `@/` path alias (`tsconfig.json:21-22`), and `src/lib/cache/config-cache.ts` imports `server-only`. Plain `node --test` with type stripping resolves neither, so a runner needs alias support (for example `tsx`, or a Vitest config with the alias) plus installed dependencies.
+- The pure rule engine is the exception. `src/lib/runtime/evaluator.ts` has only `import type` lines, so Node 22 can execute it directly with `--experimental-strip-types`. `docs/architecture/domain-model.md` has a no-install practice ladder built on that.
+
+## Highest-value missing tests (each matches a verified behavior)
+
+1. A request with **no** actor header or query acts as `actor-admin` (`src/lib/auth/session.ts:24`). Pin that, or change it.
+2. A malformed body to `POST /api/feature-configs` returns 500, because `ZodError` is not mapped (`src/lib/http/api-response.ts:55`). The test should demand 400.
+3. Rolling back to the currently `ACTIVE` version is accepted (`src/services/feature-config-service.ts:191-193`). Decide whether it should be.
+4. The same subject at a 20% rollout can change variant after republishing identical rules, because the bucket hash includes `versionId` (`src/lib/runtime/evaluator.ts:47-48`).
+5. A `SUPPORT_VIEWER` can read `auditTrail` through `GET /api/feature-configs/{id}`, although no role table entry grants it `audit:read` (see `docs/architecture/auth-and-permissions.md`).

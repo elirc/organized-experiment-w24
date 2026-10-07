@@ -52,7 +52,7 @@
 **Why read this:** It is the pure rule engine at the center of the product requirement.
 **What to look for:** `readFieldValue()`, `matchesCondition()`, `computeStableBucket()`, and `evaluateFeatureRules()`.
 **What to trace:** Called only by `src/services/evaluation-service.ts`, which is a good sign that the engine is isolated from HTTP and persistence.
-**What a junior would likely miss:** The returned trace is as important as the chosen variant.
+**What a junior would likely miss:** The returned trace is as important as the chosen variant. Also, `computeStableBucket()` hashes `subjectKey:featureKey:versionId` (`evaluator.ts:47-56`). The bucket is stable only *within one version*. Every publish or rollback creates a new `versionId`, so users can move in or out of a percentage rollout even when the rules did not change. Running the evaluator directly (Node 22 `--experimental-strip-types`, which works because the file has only `import type`) on 1,000 subjects at a 20% rollout, with the feature key `checkout-upsell` (the same command as the README Check), showed this. Going from the seeded `ver-checkout-3` to a generated `ver-100` changed the variant for 268 of them. Going from `ver-100` to `ver-101` changed it for 22. The rolling hash mostly shifts every bucket by the small difference between the two ids.
 
 ## Step 10 — src/app/api/feature-configs/[featureConfigId]/versions/[versionId]/publish/route.ts
 **Why read this:** It is a clean example of a thin route.

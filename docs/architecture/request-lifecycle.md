@@ -45,3 +45,11 @@ Request: Support viewer tries to publish a draft version and is rejected
 4. `src/lib/auth/permissions.ts` — `assertPermission()` throws because `SUPPORT_VIEWER` lacks `versions:publish`.
 5. `src/lib/http/api-response.ts` — `mapDomainError()` converts that domain error into an HTTP response.
 6. Returns `403` with `{ error: { message: "You do not have permission to perform this action." } }`.
+
+Request: Create a version with an invalid rule document (the unhappy path these traces skip)
+1. `src/app/api/feature-configs/[featureConfigId]/versions/route.ts`: `POST()` passes the permission check and reads the body.
+2. `src/services/feature-config-service.ts`: `createVersion()` calls `createVersionSchema.parse()` (`112`), which throws a `ZodError`.
+3. `src/lib/http/api-response.ts`: `mapDomainError()` finds none of its `UNAUTHENTICATED:` / `FORBIDDEN:` / `NOT_FOUND:` / `CONFLICT:` / `INVALID_STATE:` prefixes in the message.
+4. It returns **`500`**, with the serialized Zod issues as the `message` (`api-response.ts:55`). A client error is reported as a server error, and the internal issue list leaks to the caller. The same happens when the body is not valid JSON.
+
+Note on step 3 of every trace above: with no `x-demo-actor-id` header and no `asActorId` query, `resolveRequestActor()` resolves `actor-admin` (`src/lib/auth/session.ts:24`). It does not fail.

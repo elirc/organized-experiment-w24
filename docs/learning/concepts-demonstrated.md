@@ -39,6 +39,7 @@ Risk if wrong: You lose the evidence trail needed to understand who changed what
 Where to look: `src/lib/runtime/evaluator.ts` — `evaluateFeatureRules()` applies conditions and rollout bucketing.
 Also see: `src/components/feature-configs/evaluation-simulator.tsx` for how the trace is surfaced to users.
 Risk if wrong: The platform serves incorrect variants and cannot explain those decisions.
+Known limit in this code: rollout buckets include the version id (`evaluator.ts:47-48`, `64`), so republishing the same rules can reshuffle who is inside a percentage rollout. See Step 9 of `guided-reading-path.md` for the measured effect. The schema also never checks that an operator suits its field (`feature-config-schemas.ts:31-54`). A `gte` condition on `user.plan` validates, then never matches, because `Number("premium")` is `NaN` (`evaluator.ts:38-41`). An `equals` condition with the number `5` against a text field never matches either, because the comparison is strict `===` (`31`).
 
 ## Caching the live snapshot
 Where to look: `src/lib/cache/config-cache.ts` — `readCachedActiveVersion()`, `writeCachedActiveVersion()`, and `invalidateFeatureCache()`.
